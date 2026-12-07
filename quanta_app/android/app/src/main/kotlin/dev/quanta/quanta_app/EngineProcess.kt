@@ -53,19 +53,12 @@ internal class EngineProcess(context: Context, private val strings: NativeString
     }.getOrNull()
 
     private fun fastPerformanceCpus(allowed: List<Int>): List<Int>? = runCatching {
-        val freqs = allowed.map { cpu ->
+        CpuTopology.performanceCores(allowed.map { cpu ->
             val path = "/sys/devices/system/cpu/cpu$cpu/cpufreq/cpuinfo_max_freq"
             val frequency = File(path).readText().trim().toLong()
             require(frequency > 0)
             cpu to frequency
-        }.sortedWith(compareByDescending<Pair<Int, Long>> { it.second }.thenBy { it.first })
-        val maxFreq = freqs.first().second
-        val minFreq = freqs.last().second
-        if (minFreq * 5 < maxFreq * 4) {
-            val fast = freqs.filter { it.second > minFreq }.map { it.first }
-            if (fast.size >= 2) return@runCatching fast
-        }
-        freqs.map { it.first }
+        })
     }.getOrNull()
 
     private fun affinityMask(ranked: List<Int>, threads: Int): String =

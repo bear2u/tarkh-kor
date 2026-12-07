@@ -961,6 +961,23 @@ class _ChatScreenState extends State<ChatScreen> {
                                               );
                                             },
                                           ),
+                                          if (NativeEngine.isAndroid) ...[
+                                            const SizedBox(width: 6),
+                                            _ComposerToggle(
+                                              label: 'KO↔EN',
+                                              icon: Icons.translate_rounded,
+                                              active: s.translateKorean,
+                                              onTap: () {
+                                                HapticFeedback.selectionClick();
+                                                vm.updateSettings(
+                                                  s.copyWith(
+                                                    translateKorean:
+                                                        !s.translateKorean,
+                                                  ),
+                                                );
+                                              },
+                                            ),
+                                          ],
                                         ],
                                       ),
                                     ),

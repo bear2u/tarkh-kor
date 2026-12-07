@@ -39,6 +39,7 @@ class ChatSettings {
     this.effort = 'high',
     this.think = true,
     this.webSearch = false,
+    this.translateKorean = true,
     this.themeMode = ThemeMode.system,
     this.language = AppLanguage.en,
   });
@@ -64,6 +65,9 @@ class ChatSettings {
   final String effort;
   final bool think;
   final bool webSearch;
+
+  /// Translate Korean prompts to English for the engine and its answers back.
+  final bool translateKorean;
   final ThemeMode themeMode;
   final AppLanguage language;
 
@@ -89,6 +93,7 @@ class ChatSettings {
     String? effort,
     bool? think,
     bool? webSearch,
+    bool? translateKorean,
     ThemeMode? themeMode,
     AppLanguage? language,
   }) {
@@ -114,6 +119,7 @@ class ChatSettings {
       effort: effort ?? this.effort,
       think: think ?? this.think,
       webSearch: webSearch ?? this.webSearch,
+      translateKorean: translateKorean ?? this.translateKorean,
       themeMode: themeMode ?? this.themeMode,
       language: language ?? this.language,
     );

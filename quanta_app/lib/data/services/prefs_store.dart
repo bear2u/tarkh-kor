@@ -27,6 +27,7 @@ class PrefsStore {
   static const _kEffort = 'quanta.effort';
   static const _kThink = 'quanta.think';
   static const _kWebSearch = 'quanta.webSearch';
+  static const _kTranslateKorean = 'quanta.translateKorean';
   static const _kLanguage = 'quanta.language';
   static const _kTheme = 'quanta.theme';
 
@@ -74,6 +75,7 @@ class PrefsStore {
       effort: effortLevels.contains(effort) ? effort : 'high',
       think: prefs.getBool(_kThink) ?? true,
       webSearch: prefs.getBool(_kWebSearch) ?? false,
+      translateKorean: prefs.getBool(_kTranslateKorean) ?? true,
       themeMode: themeMode,
       language: prefs.getString(_kLanguage) == 'fr'
           ? AppLanguage.fr
@@ -104,6 +106,7 @@ class PrefsStore {
     await prefs.setString(_kEffort, settings.effort);
     await prefs.setBool(_kThink, settings.think);
     await prefs.setBool(_kWebSearch, settings.webSearch);
+    await prefs.setBool(_kTranslateKorean, settings.translateKorean);
     await prefs.setString(_kTheme, settings.themeMode.name);
     await prefs.setString(_kLanguage, settings.language.name);
   }

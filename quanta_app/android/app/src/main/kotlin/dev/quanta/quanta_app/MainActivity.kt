@@ -15,6 +15,7 @@ class MainActivity : FlutterActivity() {
     private val worker = Executors.newSingleThreadExecutor()
     private val library by lazy { ModelLibrary(applicationContext, strings) }
     private val engine by lazy { EngineProcess(applicationContext, strings) }
+    private val translator by lazy { KoreanTranslator() }
     private val cancelled = AtomicBoolean()
     private var importResult: MethodChannel.Result? = null
     private lateinit var channel: MethodChannel
@@ -46,6 +47,7 @@ class MainActivity : FlutterActivity() {
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "available" -> result.success(engine.available)
+                "translate" -> translate(call.argument<List<String>>("texts"), call.argument("from"), call.argument("to"), result)
                 "language" -> { strings.french = call.arguments == "fr"; result.success(null) }
                 "extractDocument" -> run(result) {
                     val extension = requireNotNull(call.argument<String>("extension"))
@@ -159,6 +161,18 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun translate(texts: List<String>?, from: String?, to: String?, result: MethodChannel.Result) {
+        runCatching {
+            translator.translateAll(requireNotNull(texts), requireNotNull(from), requireNotNull(to))
+        }.fold(
+            onSuccess = { task ->
+                task.addOnSuccessListener { result.success(it) }
+                    .addOnFailureListener { result.error("translate", it.message ?: it.javaClass.simpleName, null) }
+            },
+            onFailure = { result.error("translate", it.message ?: it.javaClass.simpleName, null) },
+        )
+    }
+
     private fun run(
         result: MethodChannel.Result,
         onComplete: () -> Unit = {},
@@ -195,6 +209,7 @@ class MainActivity : FlutterActivity() {
         wakeLock = null
         voice?.dispose()
         voice = null
+        translator.close()
         cancelled.set(true)
         worker.execute { runCatching { engine.stop() } }
         worker.shutdown()

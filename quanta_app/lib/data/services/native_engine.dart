@@ -211,6 +211,23 @@ class NativeEngine {
     );
   }
 
+  /// Translates each text on the device; [from] and [to] are language tags such as `ko` and `en`.
+  Future<List<String>> translate(
+    List<String> texts, {
+    required String from,
+    required String to,
+  }) async {
+    final out = await _channel.invokeListMethod<String>('translate', {
+      'texts': texts,
+      'from': from,
+      'to': to,
+    });
+    if (out == null || out.length != texts.length) {
+      throw StateError('Translation returned ${out?.length ?? 0} of ${texts.length} texts.');
+    }
+    return out;
+  }
+
   Future<void> keepAwake(bool enabled) async {
     if (!isAndroid) return;
     try {

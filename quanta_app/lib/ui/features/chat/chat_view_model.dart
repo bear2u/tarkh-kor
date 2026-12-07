@@ -11,6 +11,7 @@ import '../../../data/services/llama_client.dart';
 import '../../../data/services/native_engine.dart';
 import '../../../data/services/prefs_store.dart';
 import '../../../data/services/web_search.dart';
+import '../../../domain/korean_bridge.dart';
 import '../../../domain/models/attachment.dart';
 import '../../../domain/models/chat_message.dart';
 import '../../../domain/models/chat_settings.dart';
@@ -866,8 +867,25 @@ class ChatViewModel extends ChangeNotifier {
     final reqClient = http.Client();
     _activeRequestClient = reqClient;
 
+    final bridgeKorean = _settings.translateKorean &&
+        _nativeAvailable &&
+        containsHangul(promptText);
+    var modelPrompt = promptText;
+    if (bridgeKorean) {
+      try {
+        modelPrompt = await translateMarkdown(
+          promptText,
+          (texts) => _native.translate(texts, from: 'ko', to: 'en'),
+        );
+      } catch (err) {
+        _failTurn(assistantId, reqClient, _message(err));
+        return true;
+      }
+      if (_activeRequestClient != reqClient || _disposed) return true;
+    }
+
     var webSources = const <WebSearchResult>[];
-    var effectivePrompt = promptText;
+    var effectivePrompt = modelPrompt;
     if (doWebSearch) {
       webSources = await _webSearch.search(
         promptText,
@@ -877,7 +895,7 @@ class ChatViewModel extends ChangeNotifier {
       if (_activeRequestClient != reqClient || _disposed) return true;
       if (webSources.isNotEmpty) {
         effectivePrompt = WebSearchService.formatSearchContext(
-          userPrompt: promptText,
+          userPrompt: modelPrompt,
           results: webSources,
           language: _settings.language,
         );
@@ -902,7 +920,7 @@ class ChatViewModel extends ChangeNotifier {
     final userMessagePayload =
         (buildChatRequest(
                   settings: request,
-                  text: promptText,
+                  text: modelPrompt,
                   attachments: sentAttachments,
                   history: _history,
                   stream: true,
@@ -978,6 +996,12 @@ class ChatViewModel extends ChangeNotifier {
       }
 
       sw.stop();
+      var shownText = splitThinkTags(rawContent, rawReasoning).content;
+      if (bridgeKorean &&
+          shownText.isNotEmpty &&
+          _activeRequestClient == reqClient) {
+        shownText = await _toKorean(shownText);
+      }
       if (_activeRequestClient == reqClient) {
         final split = splitThinkTags(rawContent, rawReasoning);
         final finalText = split.content;
@@ -996,7 +1020,7 @@ class ChatViewModel extends ChangeNotifier {
         if (idx != -1) {
           _messages[idx] = _messages[idx].copyWith(
             text: finalText.isNotEmpty || split.reasoning.isNotEmpty
-                ? finalText
+                ? shownText
                 : _t(
                     'The engine returned an empty response.',
                     'Le moteur a renvoyé une réponse vide.',
@@ -1047,6 +1071,41 @@ class ChatViewModel extends ChangeNotifier {
       }
     }
     return true;
+  }
+
+  /// Shows the English answer as is when the on-device translation fails.
+  Future<String> _toKorean(String english) async {
+    try {
+      return await translateMarkdown(
+        english,
+        (texts) => _native.translate(texts, from: 'en', to: 'ko'),
+      );
+    } catch (_) {
+      return english;
+    }
+  }
+
+  void _failTurn(String assistantId, http.Client reqClient, String message) {
+    reqClient.close();
+    final idx = _messages.indexWhere((m) => m.id == assistantId);
+    if (idx != -1) {
+      _messages[idx] = _messages[idx].copyWith(
+        text: message,
+        isStreaming: false,
+        isError: true,
+      );
+    }
+    if (_activeRequestClient == reqClient) {
+      _activeRequestClient = null;
+      _prefillProgress = null;
+      _isGenerating = false;
+      _isSearchingWeb = false;
+      if (_nativeAvailable && !_isLoading && !_isBenchmarking) {
+        unawaited(_native.keepAwake(false).catchError((Object _) {}));
+      }
+    }
+    _archiveConversation();
+    _notify();
   }
 
   bool get canRegenerate =>

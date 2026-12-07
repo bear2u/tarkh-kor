@@ -23,4 +23,10 @@ class CpuTopologyTest {
         assertEquals(listOf(0, 1, 2, 3), CpuTopology.performanceCores(uniform))
     }
 
+    // Snapdragon 8 Elite (SM8750): 6x Oryon 3.53 GHz + 2x Oryon 4.47 GHz, no efficiency cluster
+    @Test
+    fun shouldUseAllOryonCoresOnSnapdragon8Elite() {
+        val snapdragon8Elite = (0..5).map { it to 3_532_800L } + listOf(6 to 4_473_600L, 7 to 4_473_600L)
+        assertEquals(listOf(6, 7, 0, 1, 2, 3, 4, 5), CpuTopology.performanceCores(snapdragon8Elite))
+    }
 }

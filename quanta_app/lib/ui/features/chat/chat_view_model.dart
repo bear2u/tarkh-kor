@@ -12,6 +12,7 @@ import '../../../data/services/native_engine.dart';
 import '../../../data/services/prefs_store.dart';
 import '../../../data/services/web_search.dart';
 import '../../../domain/korean_bridge.dart';
+import '../../../domain/repetition_guard.dart';
 import '../../../domain/models/attachment.dart';
 import '../../../domain/models/chat_message.dart';
 import '../../../domain/models/chat_settings.dart';
@@ -35,6 +36,9 @@ class ChatViewModel extends ChangeNotifier {
   final NativeEngine _native;
   final WebSearchService _webSearch;
   Future<void> _pendingSave = Future.value();
+
+  /// Set when the model's reasoning looped, so the retry answers directly.
+  bool _answerWithoutThinkingOnce = false;
   Future<void> _pendingArchive = Future.value();
   // The embedded server has one slot shared by chat and benchmarks.
   Future<void> _pendingSlotSave = Future.value();
@@ -802,7 +806,10 @@ class ChatViewModel extends ChangeNotifier {
   Future<bool> sendMessage(String promptText) async {
     final current = policy;
     if (!canSend || _isGenerating) return false;
-    final request = requestSettings;
+    final request = _answerWithoutThinkingOnce
+        ? requestSettings.copyWith(think: false)
+        : requestSettings;
+    _answerWithoutThinkingOnce = false;
 
     final sentAttachments = List<QuantaAttachment>.from(_attachments);
     try {
@@ -940,6 +947,8 @@ class ChatViewModel extends ChangeNotifier {
     double? firstTextSeconds;
     double? prefillMilliseconds;
     int? cachedPromptTokens;
+    var reasoningLooped = false;
+    var answerLooped = false;
 
     try {
       if (_settings.useEmbedded) {
@@ -981,6 +990,15 @@ class ChatViewModel extends ChangeNotifier {
         }
 
         final split = splitThinkTags(rawContent, rawReasoning);
+        if (split.content.trim().isEmpty &&
+            endsInRepetitionLoop(split.reasoning)) {
+          reasoningLooped = true;
+          break;
+        }
+        if (endsInRepetitionLoop(split.content)) {
+          answerLooped = true;
+          break;
+        }
         if (firstTextSeconds == null && split.content.trim().isNotEmpty) {
           firstTextSeconds =
               sw.elapsedMicroseconds / Duration.microsecondsPerSecond;
@@ -996,15 +1014,17 @@ class ChatViewModel extends ChangeNotifier {
       }
 
       sw.stop();
-      var shownText = splitThinkTags(rawContent, rawReasoning).content;
+      final split = splitThinkTags(rawContent, rawReasoning);
+      final finalText = answerLooped
+          ? trimRepetitionLoop(split.content)
+          : split.content;
+      var shownText = finalText;
       if (bridgeKorean &&
           shownText.isNotEmpty &&
           _activeRequestClient == reqClient) {
         shownText = await _toKorean(shownText);
       }
       if (_activeRequestClient == reqClient) {
-        final split = splitThinkTags(rawContent, rawReasoning);
-        final finalText = split.content;
         final elapsed = sw.elapsedMilliseconds / 1000.0;
         final stats = _formatStats(
           elapsed,
@@ -1070,6 +1090,10 @@ class ChatViewModel extends ChangeNotifier {
         _notify();
         if (_settings.useEmbedded) unawaited(refreshModel());
       }
+    }
+    if (reasoningLooped && !_disposed && canRegenerate) {
+      _answerWithoutThinkingOnce = true;
+      return regenerateLast();
     }
     return true;
   }

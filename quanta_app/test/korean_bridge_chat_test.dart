@@ -53,6 +53,49 @@ class _EnglishOnlyClient extends LlamaClient {
   }
 }
 
+class _LoopingThinkerClient extends _EnglishOnlyClient {
+  final bodies = <Map<String, dynamic>>[];
+
+  @override
+  Stream<ChatStreamEvent> streamCompletion({
+    required ExposurePolicy policy,
+    required String apiKey,
+    required Map<String, dynamic> body,
+    required http.Client requestClient,
+  }) async* {
+    bodies.add(body);
+    if (body['reasoning_effort'] == 'none') {
+      yield const ChatStreamEvent(contentDelta: 'The war lasted from 1950 to 1953.');
+      return;
+    }
+    for (var i = 0; i < 40; i++) {
+      yield const ChatStreamEvent(
+        reasoningDelta: 'and it was the first conflict in which the allies fought, ',
+      );
+    }
+  }
+}
+
+class _LoopingAnswerClient extends _EnglishOnlyClient {
+  var calls = 0;
+
+  @override
+  Stream<ChatStreamEvent> streamCompletion({
+    required ExposurePolicy policy,
+    required String apiKey,
+    required Map<String, dynamic> body,
+    required http.Client requestClient,
+  }) async* {
+    calls++;
+    yield const ChatStreamEvent(contentDelta: 'The war began in 1950. ');
+    for (var i = 0; i < 40; i++) {
+      yield const ChatStreamEvent(
+        contentDelta: 'It was the first conflict in which the allies fought. ',
+      );
+    }
+  }
+}
+
 const _dictionary = {
   '해시맵 설명해 줘': 'Explain a hash map.',
   'A hash map stores keys.': '해시맵은 키를 저장합니다.',
@@ -102,10 +145,13 @@ void main() {
     await directory.delete(recursive: true);
   });
 
-  Future<ChatViewModel> loadedViewModel(LlamaClient client) async {
+  Future<ChatViewModel> loadedViewModel(
+    LlamaClient client, {
+    bool think = false,
+  }) async {
     final vm = ChatViewModel(
       client: client,
-      prefsStore: _Prefs(const ChatSettings(useEmbedded: true, think: false)),
+      prefsStore: _Prefs(ChatSettings(useEmbedded: true, think: think)),
       nativeEngine: NativeEngine(channel: channel),
     );
     await vm.init();
@@ -227,4 +273,31 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
+  test('should answer without thinking when the reasoning loops', () async {
+    final client = _LoopingThinkerClient();
+    final vm = await loadedViewModel(client, think: true);
+    addTearDown(vm.dispose);
+
+    expect(await vm.sendMessage('Describe the Korean War.'), true);
+
+    expect(client.bodies, hasLength(2));
+    expect(client.bodies.last['reasoning_effort'], 'none');
+    expect(vm.messages.map((m) => m.role), [ChatRole.user, ChatRole.assistant]);
+    expect(vm.messages.last.text, 'The war lasted from 1950 to 1953.');
+    expect(vm.settings.think, isTrue);
+  });
+
+  test('should stop a looping answer and keep the phrase once', () async {
+    final client = _LoopingAnswerClient();
+    final vm = await loadedViewModel(client);
+    addTearDown(vm.dispose);
+
+    expect(await vm.sendMessage('Describe the Korean War.'), true);
+
+    expect(client.calls, 1);
+    expect(
+      vm.messages.last.text,
+      'The war began in 1950. It was the first conflict in which the allies fought.',
+    );
+  });
 }

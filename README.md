@@ -1,3 +1,79 @@
+# 🇰🇷 tarkh-kor — Galaxy S25 Ultra 최적화 + 한국어 지원 포크
+
+> 이 저장소는 [RubenTorney/tarkh](https://github.com/RubenTorney/tarkh) v1.1.0을 포크해 **Snapdragon 8 Elite(Galaxy S25 시리즈)용 최적화**와 **한국어 대화 지원**을 더한 개인 빌드입니다. 엔진(`quanta_core`)은 원본 v1.1.0 릴리스 바이너리를 그대로 쓰고, 고친 부분은 Android(Kotlin)·Flutter 앱뿐입니다. 원문 영어 README는 이 섹션 아래에 그대로 있습니다.
+
+## 수정 내용
+
+| 항목 | 내용 |
+|---|---|
+| **8 Elite 코어 활용 수정** | 원본은 가장 느린 클러스터를 항상 제외해, 8 Elite(6×3.53 GHz + 2×4.47 GHz)에서 2스레드로만 돌았습니다. 느린 클러스터가 최고 클럭의 75% 미만일 때만 제외하도록 고쳐 **8스레드** 사용 → 디코드 **약 12 → 22 tok/s** (S25 Ultra, 백그라운드 앱 종료 상태 측정). 8 Gen 3 등 기존 기기 동작은 그대로입니다. |
+| **한국어 ↔ 영어 자동 번역 (ML Kit)** | 이 모델(96E Q4Core-Q2 압축본)은 한국어 입력을 잘 이해하지 못합니다. 한국어 질문을 기기 내 Google ML Kit로 영어로 번역해 모델에 보내고, 답변이 끝나면 한국어로 번역해 보여줍니다. 코드 블록·인라인 코드·마크다운 구조는 번역하지 않고 보존합니다. 입력창의 `KO↔EN` 칩으로 끄고 켭니다(기본 켜짐, Android 전용). |
+| **원문 보기 토글** | 번역된 답변 아래 `원문 보기` / `번역 보기` 버튼으로 영어 원문과 한국어 번역을 오갈 수 있습니다. 복사·내보내기는 화면에 보이는 쪽을 따릅니다. |
+| **반복 루프 복구** | 모델이 생각(reasoning) 단계에서 같은 문장을 무한 반복하며 답을 못 내는 경우를 감지합니다. 생각 단계 루프면 **생각 끄고 자동 재생성**, 답변 단계 루프면 반복 부분을 잘라냅니다. |
+| **나란히 설치** | 앱 ID `dev.quanta.quanta_app.s25`, 이름 **Tarkh S25**로 원본 앱과 동시에 설치할 수 있습니다. |
+| **R8 수정** | 릴리스 빌드에서 R8이 ML Kit 컴포넌트 등록자 생성자를 지워 생기던 `Attempt to read from ...` 오류를 proguard 규칙으로 막았습니다. |
+
+## 모델 다운로드
+
+| 파일 | 필수 | 크기 | SHA-256 |
+|---|---|---|---|
+| [Qwen4-35B-A3B-Tarkh-Mobile-96E-Turbo-Q4Core-Q2-PV.gguf](https://huggingface.co/RTorney/Qwen4-35B-A3B-Tarkh-Mobile-GGUF/resolve/main/Qwen4-35B-A3B-Tarkh-Mobile-96E-Turbo-Q4Core-Q2-PV.gguf) | ✅ 필수 | 10,842,199,232 B (약 10.1 GiB) | `ce2f417e7ca77ffd2042bb2b5da385d7d936d0ab7861dcd3637a2bdc5b821c5c` |
+| [qwen4-dflash2-q4.pack](https://huggingface.co/RTorney/Qwen4-35B-A3B-Tarkh-Mobile-GGUF/resolve/main/qwen4-dflash2-q4.pack) | 선택 (DFlash2 추측 디코딩 드래프터) | 222,655,520 B (약 212 MiB) | `bffc2a24209ce366d17c203d6c91060c1ae76688e0f8ebfdab2def0b90a3cda7` |
+
+모델 페이지: <https://huggingface.co/RTorney/Qwen4-35B-A3B-Tarkh-Mobile-GGUF>
+
+## 설정 방법
+
+1. 위 두 파일을 휴대폰 `Download` 폴더에 받습니다(.pack은 선택). PC에서 받았다면 `adb push <파일> /sdcard/Download/`.
+2. **Tarkh S25** 앱 → 엔진 화면에서 `.gguf`를 가져오고(import), 있으면 `.pack`도 가져옵니다. `.gguf` 하나만으로도 동작합니다.
+3. 모델 로드 전에 **백그라운드 앱을 모두 닫으세요.** 이 모델은 RAM보다 커서 메모리 페이징이 속도를 가장 크게 좌우합니다(12 GB 이상 기기 권장).
+4. 한국어로 질문하려면 입력창의 `KO↔EN` 칩이 켜져 있는지 확인합니다(기본 켜짐). **첫 한국어 질문 때 ML Kit 한국어·영어 번역 모델(수십 MB)을 받으므로 인터넷이 필요**하고, 이후로는 오프라인으로 동작합니다.
+5. 빠른 답변이 필요하면 **Think(생각) 끄기**를 권장합니다. 생각을 켜면 답이 길고 느려지며 루프에 빠질 확률도 커집니다.
+
+## 직접 빌드하기
+
+엔진 네이티브 라이브러리는 다시 빌드하지 않고 원본 v1.1.0 릴리스 APK에서 꺼내 씁니다.
+
+```bash
+# 1) 원본 릴리스 APK(tarkh-v1.1.0-android-arm64.apk)를 받습니다
+#    https://github.com/RubenTorney/tarkh/releases
+mkdir -p /tmp/tarkh-apk && cd /tmp/tarkh-apk && unzip -o ~/Downloads/tarkh-v1.1.0-android-arm64.apk 'lib/arm64-v8a/*' 'assets/quanta-engine-licenses/*'
+
+# 2) 앱이 기대하는 위치로 복사합니다
+cd <이 저장소>/quanta_app
+mkdir -p .quanta-engine/jniLibs/arm64-v8a .quanta-engine/assets
+cp /tmp/tarkh-apk/lib/arm64-v8a/libquanta_*.so .quanta-engine/jniLibs/arm64-v8a/
+cp -R /tmp/tarkh-apk/assets/quanta-engine-licenses .quanta-engine/assets/
+
+# 3) android/local.properties
+#    flutter.sdk=<Flutter SDK 경로>
+#    sdk.dir=<Android SDK 경로>
+
+# 4) 미리 빌드된 엔진을 쓰도록 지정하고 빌드합니다
+ORG_GRADLE_PROJECT_quantaPrebuiltEngine=true flutter build apk --release --target-platform android-arm64
+
+# 5) 설치
+adb install -r build/app/outputs/flutter-apk/app-release.apk
+```
+
+> 결과적으로 `quanta_app/.quanta-engine/jniLibs/arm64-v8a/`에 `libquanta_core.so`, `libquanta_engine.so`, `libquanta_engine_armv82.so` 3개가, `quanta_app/.quanta-engine/assets/quanta-engine-licenses/`에 라이선스 파일이 있어야 합니다. (`.quanta-engine/`은 git에서 제외됩니다.)
+
+테스트: `flutter test` (Dart), `cd android && gradle :app:testDebugUnitTest -PquantaPrebuiltEngine=true` (Kotlin).
+
+## 알려진 한계
+
+- **모델 자체가 한국어를 잘 못 읽습니다.** 토크나이저는 정상(Qwen 표준과 일치 확인)이지만 압축 모델이 한국어를 깨진 텍스트처럼 받아들입니다. 그래서 번역 다리를 둔 것이고, 번역 품질만큼 답의 품질이 달라집니다.
+- 번역은 **답변 생성이 끝난 뒤** 한 번에 이뤄집니다. 생성 중에는 영어가 보이다가 끝나면 한국어로 바뀝니다.
+- DFlash2(.pack)를 켜면 추측 디코딩 특성상 출력이 비추측 디코딩과 조금 달라질 수 있습니다. 같은 설정에서 속도 차이는 측정 오차 범위였습니다.
+- 속도는 스레드보다 **메모리 페이징(major fault)** 에 크게 좌우됩니다. 다른 앱이 메모리를 쓰고 있으면 크게 느려집니다.
+- 엔진 서버에 repetition penalty 옵션이 없어, 반복 루프는 앱 쪽에서 감지·복구합니다.
+
+## 라이선스
+
+원본 저장소에 라이선스 파일이 없으므로 원본 코드와 엔진 바이너리의 권리는 원저작자([RubenTorney](https://github.com/RubenTorney))에게 있습니다. 이 포크는 개인 학습·사용 목적이며, 모델 사용 조건은 Hugging Face 모델 페이지를 따릅니다.
+
+---
+
 <p align="center">
   <img src="docs/screenshots/app-icon.png" width="96" alt="Tarkh App Icon" />
 </p>

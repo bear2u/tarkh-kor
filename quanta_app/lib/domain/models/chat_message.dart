@@ -15,6 +15,8 @@ class ChatMessage {
     this.isError = false,
     this.inContext = false,
     this.stats,
+    this.originalText = '',
+    this.showOriginal = false,
   });
 
   final String id;
@@ -26,6 +28,16 @@ class ChatMessage {
   final bool isStreaming;
   final bool isError;
   final bool inContext;
+
+  /// The engine's untranslated answer when [text] is an on-device translation.
+  final String originalText;
+
+  /// Whether the reader chose to see [originalText] instead of the translation.
+  final bool showOriginal;
+
+  bool get hasOriginal => originalText.isNotEmpty;
+
+  String get displayText => showOriginal && hasOriginal ? originalText : text;
 
   factory ChatMessage.fromJson(Map<String, dynamic> map) {
     return ChatMessage(
@@ -46,6 +58,7 @@ class ChatMessage {
       isError: map['isError'] as bool? ?? false,
       inContext: map['inContext'] as bool? ?? false,
       stats: map['stats'] as String?,
+      originalText: map['originalText'] as String? ?? '',
     );
   }
 
@@ -61,6 +74,7 @@ class ChatMessage {
     if (isError) 'isError': true,
     if (inContext) 'inContext': true,
     if (stats != null) 'stats': stats,
+    if (hasOriginal) 'originalText': originalText,
   };
   final String? stats;
 
@@ -72,6 +86,8 @@ class ChatMessage {
     bool? isError,
     bool? inContext,
     String? stats,
+    String? originalText,
+    bool? showOriginal,
   }) {
     return ChatMessage(
       id: id,
@@ -84,6 +100,8 @@ class ChatMessage {
       isError: isError ?? this.isError,
       inContext: inContext ?? this.inContext,
       stats: stats ?? this.stats,
+      originalText: originalText ?? this.originalText,
+      showOriginal: showOriginal ?? this.showOriginal,
     );
   }
 }

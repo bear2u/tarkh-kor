@@ -1029,6 +1029,7 @@ class ChatViewModel extends ChangeNotifier {
             isStreaming: false,
             inContext: finalText.isNotEmpty,
             stats: stats,
+            originalText: shownText == finalText ? '' : finalText,
           );
         }
         if (finalText.isNotEmpty) {
@@ -1105,6 +1106,16 @@ class ChatViewModel extends ChangeNotifier {
       }
     }
     _archiveConversation();
+    _notify();
+  }
+
+  /// Switches a translated answer between its translation and the engine's original.
+  void toggleOriginal(String messageId) {
+    final idx = _messages.indexWhere((m) => m.id == messageId);
+    if (idx == -1 || !_messages[idx].hasOriginal) return;
+    _messages[idx] = _messages[idx].copyWith(
+      showOriginal: !_messages[idx].showOriginal,
+    );
     _notify();
   }
 

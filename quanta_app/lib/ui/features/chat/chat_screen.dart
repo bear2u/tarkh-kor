@@ -803,8 +803,11 @@ class _ChatScreenState extends State<ChatScreen> {
                             isSearchingWeb:
                                 index == vm.messages.length - 1 &&
                                 vm.isSearchingWeb,
-                            onExport: () =>
-                                _showExportSheet(vm.messages[index].text),
+                            onExport: () => _showExportSheet(
+                              vm.messages[index].displayText,
+                            ),
+                            onToggleOriginal: () =>
+                                vm.toggleOriginal(vm.messages[index].id),
                             onExportCode: (lang, code) => _exportDeliverable(
                               format: 'code',
                               title: 'tarkh-$lang',
@@ -1444,6 +1447,7 @@ class _MessageTile extends StatelessWidget {
     this.onRegenerate,
     this.onExport,
     this.onExportCode,
+    this.onToggleOriginal,
   });
 
   final ChatMessage message;
@@ -1452,6 +1456,7 @@ class _MessageTile extends StatelessWidget {
   final VoidCallback? onRegenerate;
   final VoidCallback? onExport;
   final void Function(String language, String code)? onExportCode;
+  final VoidCallback? onToggleOriginal;
 
   @override
   Widget build(BuildContext context) {
@@ -1752,7 +1757,7 @@ class _MessageTile extends StatelessWidget {
           )
         else if (message.text.isNotEmpty)
           QuantaMarkdownView(
-            text: message.text,
+            text: message.displayText,
             onExportCode: onExportCode,
           ),
       ],
@@ -1813,7 +1818,9 @@ class _MessageTile extends StatelessWidget {
                     icon: Icons.copy_rounded,
                     label: context.tr('Copy', 'Copier'),
                     onTap: () {
-                      Clipboard.setData(ClipboardData(text: message.text));
+                      Clipboard.setData(
+                        ClipboardData(text: message.displayText),
+                      );
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
                           content: Text(
@@ -1823,6 +1830,12 @@ class _MessageTile extends StatelessWidget {
                       );
                     },
                   ),
+                  if (message.hasOriginal && onToggleOriginal != null)
+                    _MessageAction(
+                      icon: Icons.translate_rounded,
+                      label: message.showOriginal ? '번역 보기' : '원문 보기',
+                      onTap: onToggleOriginal!,
+                    ),
                   if (onExport != null)
                     _MessageAction(
                       icon: Icons.ios_share_rounded,

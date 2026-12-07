@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:quanta_app/data/services/llama_client.dart';
@@ -10,6 +11,7 @@ import 'package:quanta_app/data/services/prefs_store.dart';
 import 'package:quanta_app/domain/models/chat_message.dart';
 import 'package:quanta_app/domain/models/chat_settings.dart';
 import 'package:quanta_app/domain/models/exposure_policy.dart';
+import 'package:quanta_app/main.dart';
 import 'package:quanta_app/ui/features/chat/chat_view_model.dart';
 
 class _Prefs extends PrefsStore {
@@ -173,6 +175,56 @@ void main() {
     expect(vm.messages.last.isError, isTrue);
     expect(vm.messages.last.text, contains('model download failed'));
     expect(vm.isGenerating, isFalse);
+  });
+
+  test('should keep the English original of a translated answer', () async {
+    final vm = await loadedViewModel(_EnglishOnlyClient());
+    addTearDown(vm.dispose);
+
+    await vm.sendMessage('해시맵 설명해 줘');
+
+    expect(vm.messages.last.originalText, 'A hash map stores keys.');
+  });
+
+  test('should switch a translated answer between English and Korean', () async {
+    final vm = await loadedViewModel(_EnglishOnlyClient());
+    addTearDown(vm.dispose);
+    await vm.sendMessage('해시맵 설명해 줘');
+    final id = vm.messages.last.id;
+
+    vm.toggleOriginal(id);
+    expect(vm.messages.last.displayText, 'A hash map stores keys.');
+
+    vm.toggleOriginal(id);
+    expect(vm.messages.last.displayText, '해시맵은 키를 저장합니다.');
+  });
+
+  testWidgets('should show the English original when the reader taps 원문 보기', (
+    tester,
+  ) async {
+    final vm = (await tester.runAsync(() async {
+      final vm = await loadedViewModel(_EnglishOnlyClient());
+      await vm.sendMessage('해시맵 설명해 줘');
+      return vm;
+    }))!;
+    await tester.pumpWidget(QuantaApp(viewModel: vm));
+    await tester.pumpAndSettle();
+    final korean = find.textContaining('해시맵은 키를 저장합니다.', findRichText: true);
+    final english = find.textContaining('A hash map stores keys.', findRichText: true);
+    expect(korean, findsOneWidget);
+
+    await tester.tap(find.text('원문 보기'));
+    await tester.pumpAndSettle();
+    expect(english, findsOneWidget);
+    expect(korean, findsNothing);
+
+    await tester.tap(find.text('번역 보기'));
+    await tester.pumpAndSettle();
+    expect(korean, findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    vm.dispose();
+    debugDefaultTargetPlatformOverride = null;
   });
 
 }

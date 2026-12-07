@@ -15,7 +15,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "dev.quanta.quanta_app"
+        applicationId = "dev.quanta.quanta_app.s25"
         minSdk = maxOf(flutter.minSdkVersion, 26)
         targetSdk = flutter.targetSdkVersion
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
@@ -64,6 +64,9 @@ val buildQuantaCore by tasks.registering(Exec::class) {
     outputs.file(rootProject.file("../.quanta-engine/jniLibs/arm64-v8a/libquanta_core.so"))
     commandLine("bash", script.absolutePath)
 }
+// Set quantaPrebuiltEngine to package engine libraries already placed in .quanta-engine instead of rebuilding them.
+val usePrebuiltEngine = providers.gradleProperty("quantaPrebuiltEngine").isPresent
+listOf(buildQuantaEngine, buildQuantaCore).forEach { task -> task.configure { onlyIf { !usePrebuiltEngine } } }
 tasks.named("preBuild").configure { dependsOn(buildQuantaEngine, buildQuantaCore) }
 
 kotlin {
@@ -74,4 +77,8 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    testImplementation("junit:junit:4.13.2")
 }
